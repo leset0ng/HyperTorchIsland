@@ -10,6 +10,7 @@ import android.os.UserHandle
 import android.service.notification.StatusBarNotification
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -405,6 +406,7 @@ internal class TorchIslandHooks(
                     "registered=${TorchIslandRegistry.isIslandLayout(layout)}",
             )
             if (TorchIslandRegistry.isIslandLayout(layout) && layout != null) {
+                clearFlashlightLayoutBackground(layout)
                 val needAnim = targets.layoutIsNeedAnimMethod.invoke(layout) as? Boolean ?: true
                 if (!needAnim) {
                     // Without MiFlashlightLayout's alpha/blur show animation, onAnimEnd() never runs,
@@ -630,6 +632,7 @@ internal class TorchIslandHooks(
                 supported = true
             }
             val result = chain.proceed(arrayOf(supported))
+            clearFlashlightLayoutBackground(layout)
             fallbackSwitchMode = !supported
             fakeViewsByKey.values.forEach { it.setFallback(fallbackSwitchMode) }
             if (supported) {
@@ -660,6 +663,46 @@ internal class TorchIslandHooks(
                 chain.proceed()
             }
         }
+
+        targets.uiOpenGlInitMethod?.let { initMethod ->
+            hooks.install(initMethod, "plugin.flashlightUiOpenGl.init") { chain ->
+                val viewStub = chain.getArg(2) as? View
+                val container = viewStub?.parent as? ViewGroup
+                val isIsland = isInsideIslandLayout(container)
+                val result = chain.proceed()
+                if (isIsland && container != null) {
+                    // GLTextureView inherits TextureView's default isOpaque=true, which forces opaque black
+                    // compositing instead of letting DynamicIslandExpandedView's blur material show through.
+                    for (i in 0 until container.childCount) {
+                        val child = container.getChildAt(i)
+                        if (child is TextureView) {
+                            child.isOpaque = false
+                            logInfo("set GLTextureView isOpaque=false")
+                        }
+                    }
+                }
+                result
+            }
+        } ?: logInfo("MiFlashlightUiOpenGl.init not found")
+    }
+
+    private fun clearFlashlightLayoutBackground(layout: View?) {
+        // mi_flashlight_layout.xml sets @color/flashlight_background_press_black on its inflated root
+        // FrameLayout, which would otherwise paint solid black over the island's system blur material.
+        val group = layout as? ViewGroup ?: return
+        group.background = null
+        for (i in 0 until group.childCount) {
+            group.getChildAt(i).background = null
+        }
+    }
+
+    private fun isInsideIslandLayout(view: View?): Boolean {
+        var current: View? = view
+        while (current != null) {
+            if (TorchIslandRegistry.isIslandLayout(current)) return true
+            current = current.parent as? View
+        }
+        return false
     }
 
     private fun isStrengthLevelSupported(targets: PluginTargets, controller: Any): Boolean {

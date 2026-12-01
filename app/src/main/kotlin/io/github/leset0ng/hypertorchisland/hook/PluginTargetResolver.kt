@@ -59,6 +59,7 @@ internal data class PluginTargets(
     val controllerGetBottomDrawUpMethod: Method,
     val controllerGetSeekBarTouchLengthMethod: Method?,
     val uiSetProgressMethod: Method,
+    val uiOpenGlInitMethod: Method?,
     val seekBarTouchDoTouchMethod: Method,
     val seekBarTouchControllerField: Field,
     val toggleChangeReceiverClass: Class<*>,
@@ -264,6 +265,16 @@ internal object PluginTargetResolver {
 
         val uiClass = Class.forName("miui.systemui.flashlight.effect.MiFlashlightUi", false, pluginLoader)
         val uiSetProgressMethod = uiClass.getDeclaredMethod("setProgress", Float::class.javaPrimitiveType)
+        val uiOpenGlInitMethod = runCatching {
+            val openGlClass = Class.forName(
+                "miui.systemui.flashlight.effect.MiFlashlightUiOpenGl",
+                false,
+                pluginLoader,
+            )
+            openGlClass.declaredMethods.firstOrNull {
+                it.name == "init" && it.parameterCount == 5
+            }
+        }.getOrNull()
 
         val seekBarTouchListenerClass = Class.forName(
             "miui.systemui.flashlight.MiFlashlightController\$seekBarOnTouchListener\$2\$1",
@@ -539,6 +550,7 @@ internal object PluginTargetResolver {
             controllerGetBottomDrawUpMethod = controllerGetBottomDrawUpMethod,
             controllerGetSeekBarTouchLengthMethod = controllerGetSeekBarTouchLengthMethod,
             uiSetProgressMethod = uiSetProgressMethod,
+            uiOpenGlInitMethod = uiOpenGlInitMethod,
             seekBarTouchDoTouchMethod = seekBarTouchDoTouchMethod,
             seekBarTouchControllerField = seekBarTouchControllerField,
             toggleChangeReceiverClass = toggleReceiverClass,
